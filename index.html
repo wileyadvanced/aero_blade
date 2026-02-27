@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aero-Blade 3D</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Inter', sans-serif; }
+        #ui { position: absolute; top: 20px; left: 20px; color: #fff; pointer-events: none; }
+        .hud-label { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.2em; color: #64748b; }
+        .hud-value { font-size: 24px; font-weight: 900; color: #3b82f6; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div class="mb-4">
+            <div class="hud-label">Sovereign Link</div>
+            <div class="hud-value" style="color: #10b981;">ESTABLISHED</div>
+        </div>
+        <div>
+            <div class="hud-label">Score</div>
+            <div id="score" class="hud-value">00000</div>
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, ship, starField;
+        let obstacles = [];
+        let score = 0;
+        let speed = 0.5;
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            // Ship (Aero-Blade)
+            const shipGroup = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.ConeGeometry(0.5, 2, 8),
+                new THREE.MeshPhongMaterial({ color: 0x3b82f6, emissive: 0x1d4ed8 })
+            );
+            body.rotation.x = Math.PI / 2;
+            shipGroup.add(body);
+
+            const wing = new THREE.Mesh(
+                new THREE.BoxGeometry(2, 0.1, 0.5),
+                new THREE.MeshPhongMaterial({ color: 0x60a5fa })
+            );
+            shipGroup.add(wing);
+
+            ship = shipGroup;
+            scene.add(ship);
+            ship.position.z = -5;
+
+            // Lights
+            const light = new THREE.PointLight(0xffffff, 1, 100);
+            light.position.set(0, 10, 10);
+            scene.add(light);
+            scene.add(new THREE.AmbientLight(0x404040));
+
+            // Stars
+            const starGeometry = new THREE.BufferGeometry();
+            const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.1 });
+            const starVertices = [];
+            for (let i = 0; i < 10000; i++) {
+                starVertices.push(THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000));
+            }
+            starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+            starField = new THREE.Points(starGeometry, starMaterial);
+            scene.add(starField);
+
+            camera.position.z = 5;
+            camera.position.y = 2;
+            camera.lookAt(ship.position);
+
+            animate();
+        }
+
+        function createObstacle() {
+            const geometry = new THREE.IcosahedronGeometry(THREE.MathUtils.randFloat(0.5, 1.5), 0);
+            const material = new THREE.MeshPhongMaterial({ color: 0xef4444, flatShading: true });
+            const obs = new THREE.Mesh(geometry, material);
+            obs.position.set(THREE.MathUtils.randFloatSpread(20), THREE.MathUtils.randFloatSpread(20), -100);
+            scene.add(obs);
+            obstacles.push(obs);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Movement
+            starField.position.z += speed;
+            if (starField.position.z > 1000) starField.position.z = 0;
+
+            if (Math.random() < 0.05) createObstacle();
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].position.z += speed;
+                obstacles[i].rotation.x += 0.01;
+                obstacles[i].rotation.y += 0.01;
+
+                // Collision Check
+                const dist = ship.position.distanceTo(obstacles[i].position);
+                if (dist < 1.5) {
+                    score = 0;
+                    speed = 0.5;
+                    document.getElementById('score').innerText = "CRASHED";
+                    setTimeout(() => document.getElementById('score').innerText = "00000", 2000);
+                }
+
+                if (obstacles[i].position.z > 10) {
+                    scene.remove(obstacles[i]);
+                    obstacles.splice(i, 1);
+                    score += 10;
+                    document.getElementById('score').innerText = score.toString().padStart(5, '0');
+                    speed += 0.001;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Input
+        document.addEventListener('mousemove', (e) => {
+            const x = (e.clientX / window.innerWidth) * 2 - 1;
+            const y = -(e.clientY / window.innerHeight) * 2 + 1;
+            ship.position.x = x * 10;
+            ship.position.y = y * 10;
+            ship.rotation.z = -x * 0.5;
+            ship.rotation.x = -y * 0.2;
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        init();
+    </script>
+</body>
+</html>
